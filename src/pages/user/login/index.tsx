@@ -1,17 +1,8 @@
 import {
   AlipayCircleOutlined,
-  LockOutlined,
-  MobileOutlined,
   TaobaoCircleOutlined,
-  UserOutlined,
   WeiboCircleOutlined,
 } from '@ant-design/icons';
-import {
-  LoginForm,
-  ProFormCaptcha,
-  ProFormCheckbox,
-  ProFormText,
-} from '@ant-design/pro-components';
 import {
   FormattedMessage,
   Helmet,
@@ -19,13 +10,20 @@ import {
   useIntl,
   useModel,
 } from '@umijs/max';
-import { Alert, App, Button, Tabs } from 'antd';
+import { Alert, App, Tabs } from 'antd';
 import { createStyles } from 'antd-style';
-import React, { startTransition, useState } from 'react';
+import React, {
+  startTransition,
+  useCallback,
+  useMemo,
+  useState,
+} from 'react';
 import { Footer } from '@/components';
+import AmisRenderer from '@/components/AmisRenderer';
 import { login } from '@/services/ant-design-pro/api';
 import { getFakeCaptcha } from '@/services/ant-design-pro/login';
 import Settings from '../../../../config/defaultSettings';
+import { createLoginSchema, type LoginTabType } from './schema';
 
 /**
  * Validate redirect URL to prevent open redirect attacks.
@@ -45,8 +43,37 @@ const getSafeRedirectUrl = (redirect: string | null): string => {
   }
 };
 
-const useStyles = createStyles(({ token }) => {
+const useStyles = createStyles(({ token, css }) => {
   return {
+    /**
+     * 把 amis 表单的尺寸对齐到 antd 的 large 控件规格，
+     * 只作用于本页 AmisRenderer 的作用域内。
+     */
+    formScope: css`
+      .cxd-Form-item {
+        margin-bottom: ${token.marginLG}px;
+      }
+
+      .cxd-TextControl-input {
+        min-height: ${token.controlHeightLG}px;
+        font-size: ${token.fontSize}px;
+        border-radius: ${token.borderRadius}px;
+      }
+
+      .cxd-Button--size-lg {
+        height: ${token.controlHeightLG}px;
+        font-size: ${token.fontSize}px;
+        border-radius: ${token.borderRadius}px;
+      }
+
+      .cxd-Button--link {
+        padding-right: 0;
+      }
+
+      .cxd-Checkbox {
+        font-size: ${token.fontSize}px;
+      }
+    `,
     action: {
       marginLeft: '8px',
       color: 'rgba(0, 0, 0, 0.2)',
@@ -77,6 +104,50 @@ const useStyles = createStyles(({ token }) => {
       backgroundImage:
         "url('https://mdn.alipayobjects.com/yuyan_qk0oxh/afts/img/V-_oS6r-i7wAAAAAAAAAAAAAFl94AQBr')",
       backgroundSize: '100% 100%',
+    },
+    content: {
+      flex: '1',
+      display: 'flex',
+      alignItems: 'center',
+      justifyContent: 'center',
+      padding: '32px 0',
+    },
+    card: {
+      width: 380,
+      maxWidth: '90vw',
+      padding: '40px 32px 32px',
+      background: token.colorBgContainer,
+      borderRadius: token.borderRadiusLG,
+      boxShadow: token.boxShadowTertiary,
+    },
+    brand: {
+      marginBottom: 24,
+      textAlign: 'center',
+    },
+    logo: {
+      width: 44,
+      height: 44,
+    },
+    title: {
+      margin: '12px 0 4px',
+      color: token.colorText,
+      fontWeight: 600,
+      fontSize: 30,
+      lineHeight: 1.4,
+    },
+    subTitle: {
+      color: token.colorTextSecondary,
+      fontSize: token.fontSize,
+      lineHeight: 1.6,
+    },
+    otherLogin: {
+      display: 'flex',
+      alignItems: 'center',
+      justifyContent: 'center',
+      gap: 4,
+      marginTop: 24,
+      color: token.colorTextTertiary,
+      fontSize: token.fontSizeSM,
     },
   };
 });
@@ -129,11 +200,23 @@ const LoginMessage: React.FC<{
 
 const Login: React.FC = () => {
   const [userLoginState, setUserLoginState] = useState<API.LoginResult>({});
-  const [type, setType] = useState<string>('account');
+  const [type, setType] = useState<LoginTabType>('account');
   const { initialState, setInitialState } = useModel('@@initialState');
   const { styles } = useStyles();
   const { message } = App.useApp();
   const intl = useIntl();
+
+  const translate = useCallback(
+    (id: string, defaultMessage: string) =>
+      intl.formatMessage({ id, defaultMessage }),
+    [intl],
+  );
+
+  // 表单结构由 amis schema 描述，切换登录方式时重建
+  const schema = useMemo(
+    () => createLoginSchema(type, translate),
+    [type, translate],
+  );
 
   const fetchUserInfo = async () => {
     const userInfo = await initialState?.fetchUserInfo?.();
@@ -173,6 +256,39 @@ const Login: React.FC = () => {
       message.error(defaultLoginFailureMessage);
     }
   };
+
+  /** amis 表单校验通过后回调，只保留当前登录方式相关的字段 */
+  const handleAmisSubmit = async (values: Record<string, any>) => {
+    const payload: Record<string, any> = { ...values };
+    if (type === 'account') {
+      delete payload.mobile;
+      delete payload.captcha;
+    } else {
+      delete payload.username;
+      delete payload.password;
+    }
+    await handleSubmit(payload as API.LoginParams);
+  };
+
+  /** 处理 schema 里注册的自定义 actionType */
+  const handleAmisAction = async (
+    _e: any,
+    action: any,
+    data: Record<string, any>,
+  ) => {
+    if (action?.actionType === 'send-captcha') {
+      const result = await getFakeCaptcha({ phone: data?.mobile });
+      if (!result) {
+        return;
+      }
+      message.success('获取验证码成功！验证码为：1234');
+      return;
+    }
+    if (action?.actionType === 'forgot-password') {
+      message.info('请联系管理员重置密码');
+    }
+  };
+
   const { status, type: loginType } = userLoginState;
 
   return (
@@ -187,40 +303,20 @@ const Login: React.FC = () => {
         </title>
       </Helmet>
       <Lang />
-      <div
-        style={{
-          flex: '1',
-          padding: '32px 0',
-        }}
-      >
-        <LoginForm
-          contentStyle={{
-            minWidth: 280,
-            maxWidth: '75vw',
-          }}
-          logo={<img alt="logo" src="/logo.svg" />}
-          title="Ant Design"
-          subTitle={intl.formatMessage({
-            id: 'pages.layouts.userLayout.title',
-          })}
-          initialValues={{
-            autoLogin: true,
-          }}
-          actions={[
-            <FormattedMessage
-              key="loginWith"
-              id="pages.login.loginWith"
-              defaultMessage="其他登录方式"
-            />,
-            <ActionIcons key="icons" />,
-          ]}
-          onFinish={async (values) => {
-            await handleSubmit(values as API.LoginParams);
-          }}
-        >
+      <div className={styles.content}>
+        <div className={styles.card}>
+          <div className={styles.brand}>
+            <img className={styles.logo} alt="logo" src="/logo.svg" />
+            <h1 className={styles.title}>Ant Design</h1>
+            <div className={styles.subTitle}>
+              {intl.formatMessage({
+                id: 'pages.layouts.userLayout.title',
+              })}
+            </div>
+          </div>
           <Tabs
             activeKey={type}
-            onChange={setType}
+            onChange={(key) => setType(key as LoginTabType)}
             centered
             items={[
               {
@@ -248,164 +344,26 @@ const Login: React.FC = () => {
               })}
             />
           )}
-          {type === 'account' && (
-            <>
-              <ProFormText
-                name="username"
-                fieldProps={{
-                  size: 'large',
-                  prefix: <UserOutlined />,
-                }}
-                placeholder={intl.formatMessage({
-                  id: 'pages.login.username.placeholder',
-                  defaultMessage: '用户名: admin or user',
-                })}
-                rules={[
-                  {
-                    required: true,
-                    message: (
-                      <FormattedMessage
-                        id="pages.login.username.required"
-                        defaultMessage="请输入用户名!"
-                      />
-                    ),
-                  },
-                ]}
-              />
-              <ProFormText.Password
-                name="password"
-                fieldProps={{
-                  size: 'large',
-                  prefix: <LockOutlined />,
-                }}
-                placeholder={intl.formatMessage({
-                  id: 'pages.login.password.placeholder',
-                  defaultMessage: '密码: ant.design',
-                })}
-                rules={[
-                  {
-                    required: true,
-                    message: (
-                      <FormattedMessage
-                        id="pages.login.password.required"
-                        defaultMessage="请输入密码！"
-                      />
-                    ),
-                  },
-                ]}
-              />
-            </>
-          )}
-
           {status === 'error' && loginType === 'mobile' && (
             <LoginMessage content="验证码错误" />
           )}
-          {type === 'mobile' && (
-            <>
-              <ProFormText
-                fieldProps={{
-                  size: 'large',
-                  prefix: <MobileOutlined />,
-                }}
-                name="mobile"
-                placeholder={intl.formatMessage({
-                  id: 'pages.login.phoneNumber.placeholder',
-                  defaultMessage: '手机号',
-                })}
-                rules={[
-                  {
-                    required: true,
-                    message: (
-                      <FormattedMessage
-                        id="pages.login.phoneNumber.required"
-                        defaultMessage="请输入手机号！"
-                      />
-                    ),
-                  },
-                  {
-                    pattern: /^1\d{10}$/,
-                    message: (
-                      <FormattedMessage
-                        id="pages.login.phoneNumber.invalid"
-                        defaultMessage="手机号格式错误！"
-                      />
-                    ),
-                  },
-                ]}
-              />
-              <ProFormCaptcha
-                fieldProps={{
-                  size: 'large',
-                  prefix: <LockOutlined />,
-                }}
-                captchaProps={{
-                  size: 'large',
-                }}
-                placeholder={intl.formatMessage({
-                  id: 'pages.login.captcha.placeholder',
-                  defaultMessage: '请输入验证码',
-                })}
-                captchaTextRender={(timing, count) => {
-                  if (timing) {
-                    return `${count} ${intl.formatMessage({
-                      id: 'pages.getCaptchaSecondText',
-                      defaultMessage: '获取验证码',
-                    })}`;
-                  }
-                  return intl.formatMessage({
-                    id: 'pages.login.phoneLogin.getVerificationCode',
-                    defaultMessage: '获取验证码',
-                  });
-                }}
-                name="captcha"
-                rules={[
-                  {
-                    required: true,
-                    message: (
-                      <FormattedMessage
-                        id="pages.login.captcha.required"
-                        defaultMessage="请输入验证码！"
-                      />
-                    ),
-                  },
-                ]}
-                onGetCaptcha={async (phone) => {
-                  const result = await getFakeCaptcha({
-                    phone,
-                  });
-                  if (!result) {
-                    return;
-                  }
-                  message.success('获取验证码成功！验证码为：1234');
-                }}
-              />
-            </>
-          )}
-          <div
-            style={{
-              marginBottom: 24,
-            }}
-          >
-            <ProFormCheckbox noStyle name="autoLogin">
-              <FormattedMessage
-                id="pages.login.rememberMe"
-                defaultMessage="自动登录"
-              />
-            </ProFormCheckbox>
-            <Button
-              type="link"
-              style={{
-                float: 'right',
-                padding: 0,
-              }}
-            >
-              <FormattedMessage
-                id="pages.login.forgotPassword"
-                defaultMessage="忘记密码"
-              />
-            </Button>
+
+          <AmisRenderer
+            className={styles.formScope}
+            schema={schema}
+            session="login"
+            onSubmit={handleAmisSubmit}
+            onAction={handleAmisAction}
+          />
+
+          <div className={styles.otherLogin}>
+            <FormattedMessage
+              id="pages.login.loginWith"
+              defaultMessage="其他登录方式"
+            />
+            <ActionIcons />
           </div>
-        </LoginForm>
+        </div>
       </div>
       <Footer />
     </div>
