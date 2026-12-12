@@ -58,7 +58,7 @@ export interface DetailDef {
   enabled: boolean;
   width: number;
   column: number;
-  /** 抽屉标题取哪个字段 */
+  /** 弹窗标题取哪个字段（同时作为展示的记录标识） */
   titleField: string;
   /** 展示哪些列（对应 ColumnDef.name） */
   fields: string[];
@@ -94,7 +94,7 @@ export interface SelectionDef {
 /**
  * `list/table-list` 的完整 schema。
  *
- * 页面上的可见部分——查询区字段、分页、新建弹窗、编辑步骤、详情抽屉、批量工具栏——
+ * 页面上的可见部分——查询区字段、分页、新建弹窗、编辑步骤、详情弹窗、批量工具栏——
  * 全部在这里声明，`pro-table-list` 渲染器（./renderers）只按配置挂载项目自己的
  * ProTable / ProForm / antd 组件，不再内含任何业务字段。
  */
@@ -374,7 +374,7 @@ export function createTableListSchema(t: Translate): TableListSchema {
       ],
     },
 
-    // 详情抽屉
+    // 详情弹窗
     detail: {
       enabled: true,
       width: 600,

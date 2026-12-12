@@ -8,7 +8,7 @@ import {
 } from '@ant-design/pro-components';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { FormattedMessage, request } from '@umijs/max';
-import { Button, Drawer, message } from 'antd';
+import { Button, Modal, message } from 'antd';
 import React, { useCallback, useMemo, useRef, useState } from 'react';
 import { registerAmisComponent } from '@/components/AmisRenderer/register';
 import { removeRule } from '@/services/ant-design-pro/api';
@@ -101,7 +101,7 @@ function toDisplayColumn(
 /**
  * 列表页的 amis 渲染器。
  *
- * 所有可见组件——查询区、分页、新建弹窗、编辑步骤、详情抽屉、批量工具栏——
+ * 所有可见组件——查询区、分页、新建弹窗、编辑步骤、详情弹窗、批量工具栏——
  * 都按 schema 的声明挂载项目自己的 ProTable / ProForm / antd 组件；
  * 本文件只做「schema → 组件 props」的装配，不含业务字段与文案。
  */
@@ -133,6 +133,11 @@ const ProTableList: React.FC<TableListSchema> = (schema) => {
 
   const onReload = useCallback(() => {
     actionRef.current?.reload();
+  }, []);
+
+  const onCloseDetail = useCallback(() => {
+    setCurrentRow(undefined);
+    setShowDetail(false);
   }, []);
 
   const { mutate: delRun, isPending: deleting } = useMutation({
@@ -168,7 +173,7 @@ const ProTableList: React.FC<TableListSchema> = (schema) => {
     [displayColumns, search.fields],
   );
 
-  /** 详情抽屉只展示 schema.detail.fields 指定的列，避免把操作列和查询列带进去 */
+  /** 详情弹窗只展示 schema.detail.fields 指定的列，避免把操作列和查询列带进去 */
   const detailColumns = useMemo(() => {
     if (!detail) return [];
 
@@ -283,25 +288,23 @@ const ProTableList: React.FC<TableListSchema> = (schema) => {
       )}
 
       {detail?.enabled && (
-        <Drawer
-          size={detail.width}
+        <Modal
+          width={detail.width}
           open={showDetail}
-          onClose={() => {
-            setCurrentRow(undefined);
-            setShowDetail(false);
-          }}
-          closable={false}
+          title={detailTitle}
+          footer={null}
+          onCancel={onCloseDetail}
+          destroyOnHidden
         >
           {detailTitle && (
             <ProDescriptions<API.RuleListItem>
               column={detail.column}
-              title={detailTitle}
               request={async () => ({ data: currentRow || {} })}
               params={{ id: detailTitle }}
               columns={detailColumns}
             />
           )}
-        </Drawer>
+        </Modal>
       )}
     </>
   );
