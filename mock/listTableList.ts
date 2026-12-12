@@ -107,7 +107,8 @@ function getRule(req: Request, res: Response, u: string) {
 
 function postRule(req: Request, res: Response, u: string, b: Request) {
   const body = b?.body || req.body;
-  const { method, name, desc, key } = body;
+  // 前端 request 的 data 会被整体放进 body.data，这里两种形态都兼容
+  const { method, name, desc, key } = body?.data || body || {};
 
   switch (method) {
     case 'delete':

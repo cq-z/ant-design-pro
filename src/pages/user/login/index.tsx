@@ -12,12 +12,7 @@ import {
 } from '@umijs/max';
 import { Alert, App, Tabs } from 'antd';
 import { createStyles } from 'antd-style';
-import React, {
-  startTransition,
-  useCallback,
-  useMemo,
-  useState,
-} from 'react';
+import React, { startTransition, useCallback, useMemo, useState } from 'react';
 import { Footer } from '@/components';
 import AmisRenderer from '@/components/AmisRenderer';
 import { login } from '@/services/ant-design-pro/api';
